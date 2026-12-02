@@ -16,6 +16,15 @@ request merges, `git pull --ff-only` and run `sh scripts/release.sh --tag`.
 It tags the release commit on `main` and pushes the tag once, which starts
 the release build. Either step takes `--dry-run`.
 
+## Unreleased
+
+- The Processes table shows each group's disk reads and writes in MB/s
+  in place of the Procs and Threads columns, and sorts by it. Processes
+  owned by another user, such as root services, show 0.
+- The Disks card header shows how much of the time some program sat
+  waiting on storage, from the kernel's IO pressure. It turns yellow at
+  10% and red at 25%.
+
 ## v0.1.9
 
 - The Disks card lists the drive holding / first, then the others by

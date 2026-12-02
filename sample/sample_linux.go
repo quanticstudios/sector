@@ -22,6 +22,7 @@ type sampler struct {
 	energy map[string]uint64 // RAPL microjoules per zone
 	disks  map[string]ioCounters
 	nets   map[string]netCounters
+	stall  uint64 // /proc/pressure/io "some" total, microseconds; 0 before the first read
 }
 
 func (s *Sampler) sample() (Snapshot, error) {
@@ -38,6 +39,7 @@ func (s *Sampler) sample() (Snapshot, error) {
 	errs = append(errs, err)
 	snap.CPU = cpu
 	snap.Host = readHost(len(cpu.Threads))
+	snap.Host.IOStall = s.readIOStall(dt)
 
 	mi, err := os.ReadFile(filepath.Join(procRoot, "meminfo"))
 	errs = append(errs, err)
@@ -48,6 +50,24 @@ func (s *Sampler) sample() (Snapshot, error) {
 	snap.Nets, err = s.readNets(dt)
 	errs = append(errs, err)
 	return snap, errors.Join(errs...)
+}
+
+// readIOStall is the share of the dt seconds since the previous read in
+// which some task waited on storage: the growth of the "some" line's total
+// in /proc/pressure/io.
+func (s *sampler) readIOStall(dt float64) float64 {
+	var total uint64
+	for line := range strings.Lines(readStr(filepath.Join(procRoot, "pressure/io"))) {
+		if f := strings.Fields(line); len(f) == 5 && f[0] == "some" {
+			total, _ = strconv.ParseUint(strings.TrimPrefix(f[4], "total="), 10, 64)
+		}
+	}
+	prev := s.stall
+	s.stall = total
+	if dt <= 0 || prev == 0 || total < prev {
+		return 0
+	}
+	return min(1, float64(total-prev)/1e6/dt)
 }
 
 func readHost(threads int) Host {

@@ -1,6 +1,7 @@
 package sample
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -149,5 +150,29 @@ func TestLive(t *testing.T) {
 		if d.Busy < 0 || d.Busy > 1 || d.Used > d.Size {
 			t.Errorf("drive %s: busy %v used %d size %d", d.Name, d.Busy, d.Used, d.Size)
 		}
+	}
+}
+
+func TestReadIOStall(t *testing.T) {
+	const psi = "some avg10=3.98 avg60=3.50 avg300=11.81 total=%d\nfull avg10=3.16 avg60=2.73 avg300=10.66 total=900\n"
+	var s sampler
+	for i, c := range []struct {
+		total uint64
+		dt    float64
+		want  float64
+	}{
+		{1_000_000, 0, 0},     // first read: nothing to compare against
+		{1_250_000, 0.5, 0.5}, // 0.25 s stalled in 0.5 s
+		{4_000_000, 1, 1},     // capped at the whole interval
+		{3_000_000, 1, 0},     // counter went backwards
+	} {
+		useTree(t, writeTree(t, map[string]string{"proc/pressure/io": fmt.Sprintf(psi, c.total)}))
+		if got := s.readIOStall(c.dt); got != c.want {
+			t.Errorf("read %d: got %v, want %v", i, got, c.want)
+		}
+	}
+	useTree(t, writeTree(t, nil))
+	if got := s.readIOStall(1); got != 0 {
+		t.Errorf("no pressure file: got %v, want 0", got)
 	}
 }
