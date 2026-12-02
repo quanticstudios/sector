@@ -23,9 +23,9 @@ func ppFixture() procs.Table {
 	}
 	return procs.Table{
 		Groups: []procs.Group{
-			{Key: "a", Kind: procs.Agent, Name: "claude", Agent: "claude", Repo: "acme-api", Branch: "fix/login", Cores: 3, RSS: 1 << 30, Threads: 10, Procs: kids[:2]},
+			{Key: "a", Kind: procs.Agent, Name: "claude", Agent: "claude", Repo: "acme-api", Branch: "fix/login", Cores: 3, RSS: 1 << 30, DiskBps: 2e6, Threads: 10, Procs: kids[:2]},
 			{Key: "b", Kind: procs.App, Name: "Chromium", Cores: 2, RSS: 4 << 30, Threads: 300, Procs: kids},
-			{Key: "c", Kind: procs.Agent, Name: "codex", Agent: "codex", Repo: "billing", Cores: 1, RSS: 2 << 30, Threads: 50, Procs: kids[:3]},
+			{Key: "c", Kind: procs.Agent, Name: "codex", Agent: "codex", Repo: "billing", Cores: 1, RSS: 2 << 30, DiskBps: 40e6, Threads: 50, Procs: kids[:3]},
 			{Key: "o", Kind: procs.Other, Name: "Everything else", Cores: 0.5, RSS: 9 << 30, Threads: 900, Procs: kids},
 		},
 		Procs: 1071, Threads: 4812,
@@ -53,7 +53,7 @@ func TestPPSortedPinsOtherLast(t *testing.T) {
 	gs := ppFixture().Groups
 	// Other first in the input, and the busiest by memory and threads.
 	gs = append([]procs.Group{gs[3]}, gs[:3]...)
-	for col, want := range map[ppCol]string{ppCPU: "abco", ppMem: "bcao", ppThreads: "bcao", ppProcs: "bcao"} {
+	for col, want := range map[ppCol]string{ppCPU: "abco", ppMem: "bcao", ppDisk: "cabo"} {
 		if got := ppKeys(ppSorted(gs, col)); got != want {
 			t.Errorf("sort by %d = %s, want %s", col, got, want)
 		}
@@ -101,7 +101,7 @@ func TestPPFormat(t *testing.T) {
 	}
 }
 
-func TestPPNarrowHidesProcsAndThreads(t *testing.T) {
+func TestPPNarrowHidesDisk(t *testing.T) {
 	has := func(w unit.Dp, col ppCol) bool {
 		for _, c := range ppCols(w) {
 			if c.col == col {
@@ -110,10 +110,10 @@ func TestPPNarrowHidesProcsAndThreads(t *testing.T) {
 		}
 		return false
 	}
-	if !has(560, ppProcs) || !has(560, ppThreads) {
-		t.Error("560 dp should show Procs and Threads")
+	if !has(560, ppDisk) {
+		t.Error("560 dp should show Disk")
 	}
-	if has(559, ppProcs) || has(559, ppThreads) || !has(559, ppCPU) || !has(559, ppMem) {
+	if has(559, ppDisk) || !has(559, ppCPU) || !has(559, ppMem) {
 		t.Error("559 dp should show only CPU and Memory")
 	}
 }

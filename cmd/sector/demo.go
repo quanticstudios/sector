@@ -62,7 +62,7 @@ func (d *demo) next() (sample.Snapshot, procs.Table) {
 	now := time.Now()
 	s := sample.Snapshot{Time: now, Host: sample.Host{
 		Name: "devbox", Model: "AMD Ryzen 9 9950X 16-Core Processor", Threads: 32,
-		Uptime: now.Sub(d.start), Load: [3]float64{12.9, 11.6, 8.4},
+		Uptime: now.Sub(d.start), Load: [3]float64{12.9, 11.6, 8.4}, IOStall: d.walk("stall", 0.06, 0.04, 0),
 	}}
 
 	var t procs.Table
@@ -70,13 +70,17 @@ func (d *demo) next() (sample.Snapshot, procs.Table) {
 	pid := 4000
 	for _, g := range demoGroups {
 		c := d.walk(g.key, g.base, g.base*0.25, 0.01)
-		grp := procs.Group{Key: g.key, Kind: g.kind, Name: g.name, Agent: g.agent, Repo: g.repo, Branch: g.branch, Cores: c, RSS: g.rss}
+		disk := d.walk("disk:"+g.key, g.base*2, g.base, 0) * 1e6
+		grp := procs.Group{Key: g.key, Kind: g.kind, Name: g.name, Agent: g.agent, Repo: g.repo, Branch: g.branch, Cores: c, RSS: g.rss, DiskBps: disk}
 		for i, m := range g.members {
 			share := c / float64(len(g.members))
 			if i == 0 {
 				share = c - share*float64(len(g.members)-1)
 			}
 			grp.Procs = append(grp.Procs, procs.Proc{PID: pid, PPID: 1, Comm: m, State: 'S', Cores: share, RSS: g.rss / uint64(len(g.members)), Threads: 12})
+			if i == 0 {
+				grp.Procs[0].DiskBps = disk
+			}
 			grp.Threads += 12
 			pid++
 		}
