@@ -364,6 +364,20 @@ func (v *View) ioPair(r, w string, strong bool) []span {
 	}
 }
 
+// stallPair is the share of time some program sat waiting on storage,
+// yellow from 10% and red from 25%, where the desktop starts to stutter.
+func (v *View) stallPair(s float64) []span {
+	th := v.th
+	c := th.Fg
+	switch {
+	case s >= 0.25:
+		c = th.Red
+	case s >= 0.10:
+		c = th.Yellow
+	}
+	return []span{{s: "stalled", c: th.TextQuiet}, {s: strconv.Itoa(int(math.Round(s*100))) + "%", c: c, tab: true}}
+}
+
 // jam is how long a drive keeps the programs using it waiting.
 type jam uint8
 
@@ -443,7 +457,7 @@ func (v *View) diskCard(gtx layout.Context) layout.Dimensions {
 	if len(drives) == 1 {
 		sub = "1 drive, last " + windowStr
 	}
-	head := v.head("Disks", sub, v.ioPair(mbStr(rd), mbStr(wr), false)...)
+	head := v.head("Disks", sub, append(v.stallPair(v.last.Host.IOStall), v.ioPair(mbStr(rd), mbStr(wr), false)...)...)
 	return v.card(gtx, func(gtx layout.Context) layout.Dimensions {
 		parts := []part{rigid(head)}
 		if p, g, ok := topDisk(v.table); ok && worst > jamOK {

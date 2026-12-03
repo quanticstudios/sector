@@ -27,6 +27,10 @@ type Host struct {
 	Threads int           // logical CPUs
 	Uptime  time.Duration // since boot
 	Load    [3]float64    // 1, 5 and 15 minute load average
+	// IOStall is the share of the interval in which at least one task sat
+	// waiting on storage, 0 to 1, from /proc/pressure/io. It is 0 on the
+	// first Sample and on a kernel without pressure stall information.
+	IOStall float64
 }
 
 // CPU is processor use since the previous Sample.

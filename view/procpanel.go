@@ -46,15 +46,14 @@ type ppCol int
 const (
 	ppCPU ppCol = iota
 	ppMem
-	ppProcs
-	ppThreads
+	ppDisk
 	ppNumCols
 )
 
 // ppKidCap is how many member processes an expanded group lists.
 const ppKidCap = 12
 
-// ppNarrow is the panel width below which Procs and Threads are hidden.
+// ppNarrow is the panel width below which Disk is hidden.
 const ppNarrow unit.Dp = 560
 
 // ppCell is one numeric column as drawn: which, its title and its width.
@@ -69,7 +68,7 @@ func ppCols(width unit.Dp) []ppCell {
 	if width < ppNarrow {
 		return []ppCell{{ppCPU, "CPU", 96}, {ppMem, "Memory", 76}}
 	}
-	return []ppCell{{ppProcs, "Procs", 64}, {ppThreads, "Threads", 76}, {ppCPU, "CPU", 104}, {ppMem, "Memory", 84}}
+	return []ppCell{{ppDisk, "Disk", 96}, {ppCPU, "CPU", 104}, {ppMem, "Memory", 84}}
 }
 
 // ppMatch reports whether g's label, name, agent, repo or branch contains
@@ -106,10 +105,8 @@ func ppValue(g procs.Group, col ppCol) float64 {
 	switch col {
 	case ppMem:
 		return float64(g.RSS)
-	case ppProcs:
-		return float64(len(g.Procs))
-	case ppThreads:
-		return float64(g.Threads)
+	case ppDisk:
+		return g.DiskBps
 	}
 	return g.Cores
 }
@@ -131,6 +128,7 @@ type ppKid struct {
 	Threads int
 	Cores   float64
 	RSS     uint64
+	DiskBps float64
 }
 
 // ppMerge folds ps into one row per comm, busiest first. Rows with equal
@@ -150,6 +148,7 @@ func ppMerge(ps []procs.Proc) []ppKid {
 		k.Threads += p.Threads
 		k.Cores += p.Cores
 		k.RSS += p.RSS
+		k.DiskBps += p.DiskBps
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Cores > out[j].Cores })
 	return out
@@ -236,6 +235,13 @@ func ppFormatMem(b uint64) string {
 	}
 	return strconv.FormatFloat(float64(b)/(1<<30), 'f', 1, 64) + " GiB"
 }
+
+// ppDiskIdle is the rate below which a Disk cell reads as idle: it shows
+// "0.0 MB/s", the precision mbStr gives.
+const ppDiskIdle = 0.05e6
+
+// ppFormatDisk is a storage rate in decimal MB/s, as the Disks card shows it.
+func ppFormatDisk(bps float64) string { return mbStr(bps) + " MB/s" }
 
 // ppFormatInt is n with thousands separators: "4,812".
 func ppFormatInt(n int) string {
@@ -444,10 +450,8 @@ func (p *ProcPanel) row(d *ppDraw, r ppRow) layout.Dimensions {
 			x, w := d.cell(i)
 			s := ""
 			switch c.col {
-			case ppProcs:
-				s = ppFormatInt(r.kid.N)
-			case ppThreads:
-				s = ppFormatInt(r.kid.Threads)
+			case ppDisk:
+				s = ppFormatDisk(r.kid.DiskBps)
 			case ppCPU:
 				s = ppFormatPct(cpuPct(r.kid.Cores, d.threads)) + "%"
 			case ppMem:
@@ -501,10 +505,12 @@ func (p *ProcPanel) row(d *ppDraw, r ppRow) layout.Dimensions {
 		for i, c := range d.cols {
 			x, w := d.cell(i)
 			switch c.col {
-			case ppProcs:
-				ppText(gtx, th, th.Font, theme.Size13, quiet, ppFormatInt(len(g.Procs)), x, w, base, 0, true)
-			case ppThreads:
-				ppText(gtx, th, th.Font, theme.Size13, quiet, ppFormatInt(g.Threads), x, w, base, 0, true)
+			case ppDisk:
+				fg, f := th.Fg, bold
+				if g.DiskBps < ppDiskIdle {
+					fg, f = quiet, th.Font
+				}
+				ppText(gtx, th, f, theme.Size13, fg, ppFormatDisk(g.DiskBps), x, w, base, 0, true)
 			case ppMem:
 				ppText(gtx, th, bold, theme.Size13, th.Fg, ppFormatMem(g.RSS), x, w, base, 0, true)
 			case ppCPU:
